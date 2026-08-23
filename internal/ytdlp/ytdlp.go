@@ -197,7 +197,11 @@ func (c Client) DownloadMedia(ctx context.Context, req DownloadMediaRequest) (Do
 	)
 	if req.Video {
 		args = append(args,
-			"-f", "bestvideo+bestaudio",
+			// mweb (forced in baseArgs via config to avoid 403s, see player_client=mweb)
+			// exposes split video-only/audio-only streams only with a GVS PO token,
+			// which we don't provide; without one it falls back to a single muxed
+			// progressive format. The /best fallback picks that up instead of failing.
+			"-f", "bestvideo+bestaudio/best",
 			"--merge-output-format", "mkv",
 		)
 	} else {
