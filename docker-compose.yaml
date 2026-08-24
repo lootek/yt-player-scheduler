@@ -7,6 +7,10 @@ services:
     container_name: yt-rpi-player
     network_mode: host
     restart: unless-stopped
+    # Run as the host "pi" user (uid/gid 1000) so files written into bind-mounted
+    # host directories (downloads, cache) aren't root-owned. The image has no
+    # USER directive (runs as root by default) and nothing at runtime needs root.
+    user: "1000:1000"
     environment:
       PULSE_SERVER: tcp:localhost:4713
       TZ: Europe/Warsaw
