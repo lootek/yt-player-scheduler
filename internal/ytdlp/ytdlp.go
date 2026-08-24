@@ -198,9 +198,13 @@ func (c Client) DownloadMedia(ctx context.Context, req DownloadMediaRequest) (Do
 	if req.Video {
 		args = append(args,
 			// mweb (forced in baseArgs via config to avoid 403s, see player_client=mweb)
-			// exposes split video-only/audio-only streams only with a GVS PO token,
-			// which we don't provide; without one it falls back to a single muxed
-			// progressive format. The /best fallback picks that up instead of failing.
+			// only exposes a single 360p muxed format without a GVS PO token, which
+			// we don't provide, so it can't serve real bestvideo+bestaudio. Override
+			// to web_embedded for video downloads: it serves split streams up to
+			// 1080p+ without a PO token and (unlike the default client) doesn't 403
+			// on the media GET. Extractor-args are last-wins, so this cleanly
+			// overrides baseArgs' mweb setting for this request only.
+			"--extractor-args", "youtube:player_client=web_embedded",
 			"-f", "bestvideo+bestaudio/best",
 			"--merge-output-format", "mkv",
 		)
