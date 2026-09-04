@@ -39,3 +39,7 @@ __pycache__/
 config.yaml
 cookies.txt
 .claude/settings.local.json
+
+# Container HOME bind-mount: keep the directory, ignore its cache contents
+home/*
+!home/.gitkeep

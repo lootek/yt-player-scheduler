@@ -8,12 +8,18 @@ services:
     network_mode: host
     restart: unless-stopped
     # Run as the host "pi" user (uid/gid 1000) so files written into bind-mounted
-    # host directories (downloads, cache) aren't root-owned. The image has no
+    # host directories (downloads, home/cache) aren't root-owned. The image has no
     # USER directive (runs as root by default) and nothing at runtime needs root.
     user: "1000:1000"
     environment:
       PULSE_SERVER: tcp:localhost:4713
       TZ: Europe/Warsaw
+      # uid 1000 has no /etc/passwd entry in this image, so Docker defaults
+      # HOME=/, which the non-root user cannot write to. yt-dlp then fails to
+      # store its youtube-sigfuncs cache ("PermissionError: [Errno 13]
+      # Permission denied: /.cache") and re-extracts YouTube player JS on every
+      # single run. Point HOME at a writable, persistent directory instead.
+      HOME: /app/home
     volumes:
       # Main config file for jobs and player settings.
       - ./config.yaml:/app/config.yaml:ro
@@ -23,6 +29,11 @@ services:
       - ./cookies.txt:/app/cookies.txt:ro
       # Mount the full YouTube music tree so web downloads land where MPD expects them.
       - /media/music/youtube:/media/music/youtube
+      # Writable HOME for the non-root container user. Holds yt-dlp's
+      # youtube-sigfuncs cache, so the player-JS extraction survives restarts.
+      # Must exist and be owned by uid 1000 before "docker compose up": Docker
+      # creates missing bind-mount sources as root, which reintroduces the bug.
+      - ./home:/app/home
     # Uncomment if your setup requires direct ALSA device access (usually not needed with PulseAudio).
     # devices:
     #   - /dev/snd
