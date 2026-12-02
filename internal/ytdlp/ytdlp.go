@@ -29,6 +29,11 @@ type VideoEntry struct {
 	Uploader   string `json:"uploader"`
 	WebpageURL string `json:"webpage_url"`
 	URL        string `json:"url"`
+
+	// LiveStatus is yt-dlp's live_status: is_live, is_upcoming, was_live, not_live.
+	LiveStatus string `json:"live_status"`
+	// ReleaseTimestamp is the scheduled start (unix seconds) of a live/premiere; 0 if unknown.
+	ReleaseTimestamp int64 `json:"release_timestamp"`
 }
 
 func New(cfg config.YtDLPConfig, logger *log.Logger) Client {

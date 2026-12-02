@@ -46,6 +46,11 @@ global:
     extra_args:
       - --extractor-args
       - youtube:player_client=mweb
+  # Optional: Chromecast used by jobs with `output: chromecast`. The device runs
+  # the YouTube app itself (no download); host is an IP/hostname (no mDNS lookup).
+  chromecast:
+    host: ""
+    name: ""  # friendly name, for logs only
   # Optional: on-demand web UI for downloading videos/playlists.
   web_ui:
     enabled: false
@@ -70,3 +75,6 @@ jobs:
     search_limit: 5
     # Optional: true keeps the job in the config but neither schedules nor runs it.
     on_hold: false
+    # Optional: where the job plays, "mpd" (default) or "chromecast" (needs global.chromecast.host).
+    # Chromecast jobs cast today's live/upcoming stream when the search returns one.
+    output: mpd

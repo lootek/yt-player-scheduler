@@ -22,11 +22,18 @@ type Config struct {
 }
 
 type GlobalConfig struct {
-	SearchLimit int          `yaml:"search_limit"`
-	Player      PlayerConfig `yaml:"player"`
-	MPD         MPDConfig    `yaml:"mpd"`
-	YtDLP       YtDLPConfig  `yaml:"ytdlp"`
-	WebUI       WebUIConfig  `yaml:"web_ui"`
+	SearchLimit int              `yaml:"search_limit"`
+	Player      PlayerConfig     `yaml:"player"`
+	MPD         MPDConfig        `yaml:"mpd"`
+	YtDLP       YtDLPConfig      `yaml:"ytdlp"`
+	WebUI       WebUIConfig      `yaml:"web_ui"`
+	Chromecast  ChromecastConfig `yaml:"chromecast"`
+}
+
+// ChromecastConfig addresses the cast device used by jobs with output: chromecast.
+type ChromecastConfig struct {
+	Host string `yaml:"host"` // IP or hostname of the device (mDNS is not used)
+	Name string `yaml:"name"` // friendly name, for logs only
 }
 
 type PlayerConfig struct {
@@ -77,7 +84,14 @@ type JobConfig struct {
 	// OnHold keeps the job in the config but skips it: it is neither scheduled
 	// nor run by -run-now.
 	OnHold bool `yaml:"on_hold"`
+	// Output selects where the job plays: "mpd" (default) or "chromecast".
+	Output string `yaml:"output"`
 }
+
+const (
+	OutputMPD        = "mpd"
+	OutputChromecast = "chromecast"
+)
 
 func Load(path string) (Config, error) {
 	var cfg Config
@@ -89,6 +103,9 @@ func Load(path string) (Config, error) {
 		return cfg, fmt.Errorf("parse yaml: %w", err)
 	}
 	applyDefaults(&cfg)
+	if err := validate(cfg); err != nil {
+		return cfg, err
+	}
 	if len(cfg.Jobs) == 0 && !cfg.Global.WebUI.Enabled {
 		return cfg, errors.New("no jobs configured and web UI is disabled")
 	}
@@ -139,8 +156,26 @@ func applyDefaults(cfg *Config) {
 		if cfg.Jobs[i].SearchLimit <= 0 {
 			cfg.Jobs[i].SearchLimit = cfg.Global.SearchLimit
 		}
+		if cfg.Jobs[i].Output == "" {
+			cfg.Jobs[i].Output = OutputMPD
+		}
 		if cfg.Jobs[i].Name == "" {
 			cfg.Jobs[i].Name = strings.Join(cfg.Jobs[i].Keywords, " ")
 		}
 	}
+}
+
+func validate(cfg Config) error {
+	for _, job := range cfg.Jobs {
+		switch job.Output {
+		case OutputMPD:
+		case OutputChromecast:
+			if cfg.Global.Chromecast.Host == "" {
+				return fmt.Errorf("job %q: output chromecast requires global.chromecast.host", job.Name)
+			}
+		default:
+			return fmt.Errorf("job %q: invalid output %q (want %q or %q)", job.Name, job.Output, OutputMPD, OutputChromecast)
+		}
+	}
+	return nil
 }

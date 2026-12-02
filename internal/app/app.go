@@ -47,6 +47,10 @@ func (a *App) RunJob(ctx context.Context, job config.JobConfig) error {
 		return fmt.Errorf("no results for query %q", queryString)
 	}
 
+	if job.Output == config.OutputChromecast {
+		return a.runCast(ctx, job, jobName, results)
+	}
+
 	videoURL := results[0].VideoURL()
 	a.logger.Printf("[job:%s] playing %q (%s)", jobName, results[0].Title, videoURL)
 
