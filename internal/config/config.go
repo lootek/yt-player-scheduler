@@ -74,6 +74,9 @@ type JobConfig struct {
 	DateFormat  string   `yaml:"date_format"`
 	DateLocale  string   `yaml:"date_locale"`
 	SearchLimit int      `yaml:"search_limit"`
+	// OnHold keeps the job in the config but skips it: it is neither scheduled
+	// nor run by -run-now.
+	OnHold bool `yaml:"on_hold"`
 }
 
 func Load(path string) (Config, error) {

@@ -63,6 +63,10 @@ func main() {
 
 	for _, job := range cfg.Jobs {
 		job := job
+		if job.OnHold {
+			logger.Printf("job %q is on hold; not scheduled", job.Name)
+			continue
+		}
 		_, err := c.AddFunc(job.Cron, func() {
 			defer func() {
 				if r := recover(); r != nil {
@@ -84,6 +88,9 @@ func main() {
 	if *runImmediately {
 		logger.Printf("running all jobs once on startup")
 		for _, job := range cfg.Jobs {
+			if job.OnHold {
+				continue
+			}
 			jobCtx, cancel := context.WithTimeout(ctx, playerTimeout)
 			if err := application.RunJob(jobCtx, job); err != nil {
 				logger.Printf("[job:%s] error: %v", job.Name, err)

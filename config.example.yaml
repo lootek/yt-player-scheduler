@@ -68,3 +68,5 @@ jobs:
     date_format: "2006-01-02"
     # Optional override; falls back to global.search_limit when omitted.
     search_limit: 5
+    # Optional: true keeps the job in the config but neither schedules nor runs it.
+    on_hold: false
