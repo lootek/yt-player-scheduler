@@ -19,11 +19,3 @@ func TestActive(t *testing.T) {
 		}
 	}
 }
-
-func TestParseStateStop(t *testing.T) {
-	for _, s := range []string{"QUIT", "NOT_RUNNING"} {
-		if got, err := parseState("state=" + s + "\n"); err != nil || got != s {
-			t.Errorf("parseState(%q) = %q, %v", s, got, err)
-		}
-	}
-}

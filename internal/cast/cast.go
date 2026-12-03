@@ -29,12 +29,6 @@ func Status(ctx context.Context, host string) (string, error) {
 	return run(ctx, "--host", host, "--status-only")
 }
 
-// Stop quits the YouTube app on the device if it is running (so the screen
-// returns to the Chromecast home) and returns "QUIT" or "NOT_RUNNING".
-func Stop(ctx context.Context, host string) (string, error) {
-	return run(ctx, "--host", host, "--quit")
-}
-
 func run(ctx context.Context, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, pythonBin, append([]string{scriptPath}, args...)...)
 	var stdout, stderr bytes.Buffer
