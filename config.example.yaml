@@ -76,7 +76,9 @@ jobs:
     # Optional: true keeps the job in the config but neither schedules nor runs it.
     on_hold: false
     # Optional: where the job plays, "mpd" (default) or "chromecast" (needs global.chromecast.host).
-    # Chromecast jobs cast today's live/upcoming stream when the search returns one.
+    # Chromecast jobs cast today's live/upcoming stream when the search returns one, and
+    # quit the Chromecast's YouTube app once that broadcast ends (checked every 90s, for
+    # up to 5h; the watch is lost if the container restarts meanwhile).
     output: mpd
     # Chromecast-only targeting (all optional; `keywords` is then only the fallback):
     #   video:   a video id or URL to cast directly, no search.

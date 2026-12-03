@@ -72,3 +72,11 @@ func TestPickLiveOrSoonNone(t *testing.T) {
 		t.Fatal("a past recording must not count as live")
 	}
 }
+
+func TestIsLiveStatus(t *testing.T) {
+	for s, want := range map[string]bool{"is_live": true, "is_upcoming": true, "post_live": false, "was_live": false, "not_live": false} {
+		if got := isLiveStatus(s); got != want {
+			t.Errorf("isLiveStatus(%q) = %v, want %v", s, got, want)
+		}
+	}
+}

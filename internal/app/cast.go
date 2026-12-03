@@ -26,6 +26,9 @@ const (
 	// channelListLimit is how many entries of a channel's streams tab to read:
 	// upcoming streams are listed first, so a live one can sit far down the list.
 	channelListLimit = 40
+	// castWatchInterval and castWatchLimit bound the end-of-broadcast watcher.
+	castWatchInterval = 90 * time.Second
+	castWatchLimit    = 5 * time.Hour
 )
 
 // pickCastVideo chooses what to cast for a search result list: a live stream
@@ -130,6 +133,47 @@ func (a *App) castTarget(ctx context.Context, job config.JobConfig, jobName stri
 	return pickCastVideo(results, time.Now()), nil
 }
 
+// stopWhenEnded watches a cast live stream in the background and quits the
+// Chromecast's YouTube app once the broadcast has ended, so the device (and the
+// projector, via CEC) is not left on an idle YouTube screen. Recordings are not
+// watched. The watcher is independent of the job context and is lost if the
+// process restarts.
+func (a *App) stopWhenEnded(jobName, host, name string, v ytdlp.VideoEntry) {
+	go func() {
+		check := func() (string, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			return a.ytdlp.LiveStatus(ctx, v.ID)
+		}
+		// A configured video has no status yet; an unstarted stream errors, which
+		// is treated as still to come.
+		if status, err := check(); err == nil && !isLiveStatus(status) {
+			a.logger.Printf("[job:%s] %s is %q, not a live stream; not watching for its end", jobName, v.ID, status)
+			return
+		}
+		a.logger.Printf("[job:%s] watching %s; the cast on Chromecast %q stops when the broadcast ends", jobName, v.ID, name)
+		for deadline := time.Now().Add(castWatchLimit); time.Now().Before(deadline); {
+			time.Sleep(castWatchInterval)
+			status, err := check()
+			if err != nil || isLiveStatus(status) {
+				continue
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			res, err := cast.Stop(ctx, host)
+			cancel()
+			if err != nil {
+				a.logger.Printf("[job:%s] broadcast ended (%s); stopping Chromecast %q failed: %v", jobName, status, name, err)
+				continue
+			}
+			a.logger.Printf("[job:%s] broadcast ended (%s); stopped the cast on Chromecast %q: %s", jobName, status, name, res)
+			return
+		}
+		a.logger.Printf("[job:%s] gave up watching %s after %s", jobName, v.ID, castWatchLimit)
+	}()
+}
+
+func isLiveStatus(s string) bool { return s == "is_live" || s == "is_upcoming" }
+
 // runCast plays the job's video on the configured Chromecast instead of MPD.
 // The device streams straight from YouTube, so nothing is downloaded.
 func (a *App) runCast(ctx context.Context, job config.JobConfig, jobName string) error {
@@ -150,6 +194,7 @@ func (a *App) runCast(ctx context.Context, job config.JobConfig, jobName string)
 		return fmt.Errorf("cast: %w", err)
 	}
 	a.logger.Printf("[job:%s] cast started on Chromecast %q, state=%s (continues independently)", jobName, name, state)
+	a.stopWhenEnded(jobName, host, name, v)
 
 	// An upcoming stream shows a waiting room; make sure it actually started
 	// once the broadcast is due, and cast again if the device did not follow.

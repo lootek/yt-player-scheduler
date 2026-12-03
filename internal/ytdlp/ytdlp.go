@@ -376,6 +376,31 @@ func (c Client) Search(ctx context.Context, query string, limit int) ([]VideoEnt
 	return c.listFlat(ctx, fmt.Sprintf("ytsearch%d:%s", limit, query), limit)
 }
 
+// LiveStatus returns yt-dlp's live_status of a single video: is_live,
+// is_upcoming, post_live (just ended), was_live or not_live. An upcoming stream
+// that has not begun yet makes yt-dlp fail, which comes back as an error.
+func (c Client) LiveStatus(ctx context.Context, videoID string) (string, error) {
+	args := append(c.baseArgs(),
+		"--ignore-no-formats-error",
+		"--skip-download",
+		"--no-warnings",
+		"--print", "%(live_status)s",
+		"https://www.youtube.com/watch?v="+videoID,
+	)
+	cmd := exec.CommandContext(ctx, c.binary(), args...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("live status of %s: %w: %s", videoID, err, strings.TrimSpace(stderr.String()))
+	}
+	status := strings.TrimSpace(stdout.String())
+	if status == "" || status == "NA" {
+		return "", fmt.Errorf("live status of %s: none reported", videoID)
+	}
+	return status, nil
+}
+
 // ChannelStreams lists the newest entries of a channel's "Live" tab (live,
 // upcoming and past streams). channel is a URL, an @handle or a UC... channel id.
 func (c Client) ChannelStreams(ctx context.Context, channel string, limit int) ([]VideoEntry, error) {
