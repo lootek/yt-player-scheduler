@@ -32,6 +32,10 @@ func (a *App) RunJob(ctx context.Context, job config.JobConfig) error {
 		jobName = strings.Join(job.Keywords, " ")
 	}
 
+	if job.Output == config.OutputChromecast {
+		return a.runCast(ctx, job, jobName)
+	}
+
 	queryString := query.Build(job.Keywords, job.DateFormat, job.DateLocale)
 	limit := job.SearchLimit
 	if limit <= 0 {
@@ -45,10 +49,6 @@ func (a *App) RunJob(ctx context.Context, job config.JobConfig) error {
 	}
 	if len(results) == 0 {
 		return fmt.Errorf("no results for query %q", queryString)
-	}
-
-	if job.Output == config.OutputChromecast {
-		return a.runCast(ctx, job, jobName, results)
 	}
 
 	videoURL := results[0].VideoURL()

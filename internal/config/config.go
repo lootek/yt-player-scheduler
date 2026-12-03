@@ -86,6 +86,14 @@ type JobConfig struct {
 	OnHold bool `yaml:"on_hold"`
 	// Output selects where the job plays: "mpd" (default) or "chromecast".
 	Output string `yaml:"output"`
+	// The next three apply to output: chromecast only and narrow what is cast.
+	// Video is a YouTube video id or URL to cast directly (no search).
+	Video string `yaml:"video"`
+	// Channel is an @handle, UC... id or URL; its current live stream is cast
+	// when it has one, otherwise the keyword search is used.
+	Channel string `yaml:"channel"`
+	// Title keeps only candidates whose title contains this text (case-insensitive).
+	Title string `yaml:"title"`
 }
 
 const (
@@ -167,11 +175,17 @@ func applyDefaults(cfg *Config) {
 
 func validate(cfg Config) error {
 	for _, job := range cfg.Jobs {
+		if job.Output != OutputChromecast && (job.Video != "" || job.Channel != "" || job.Title != "") {
+			return fmt.Errorf("job %q: video, channel and title need output: chromecast", job.Name)
+		}
 		switch job.Output {
 		case OutputMPD:
 		case OutputChromecast:
 			if cfg.Global.Chromecast.Host == "" {
 				return fmt.Errorf("job %q: output chromecast requires global.chromecast.host", job.Name)
+			}
+			if job.Video == "" && job.Channel == "" && len(job.Keywords) == 0 {
+				return fmt.Errorf("job %q: chromecast job needs video, channel or keywords", job.Name)
 			}
 		default:
 			return fmt.Errorf("job %q: invalid output %q (want %q or %q)", job.Name, job.Output, OutputMPD, OutputChromecast)

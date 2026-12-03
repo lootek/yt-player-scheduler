@@ -46,3 +46,20 @@ func TestOutputRejectsUnknown(t *testing.T) {
 		t.Fatalf("want invalid output error, got %v", err)
 	}
 }
+
+func TestCastOptionsNeedChromecast(t *testing.T) {
+	_, err := load(t, "jobs:\n  - name: a\n    cron: \"* * * * *\"\n    keywords: [x]\n    channel: \"@c\"\n")
+	if err == nil || !strings.Contains(err.Error(), "need output: chromecast") {
+		t.Fatalf("want chromecast-only error, got %v", err)
+	}
+}
+
+func TestChromecastJobNeedsATarget(t *testing.T) {
+	_, err := load(t, "global:\n  chromecast:\n    host: 10.0.0.2\njobs:\n  - name: a\n    cron: \"* * * * *\"\n    output: chromecast\n")
+	if err == nil || !strings.Contains(err.Error(), "needs video, channel or keywords") {
+		t.Fatalf("want target error, got %v", err)
+	}
+	if _, err := load(t, "global:\n  chromecast:\n    host: 10.0.0.2\njobs:\n  - name: a\n    cron: \"* * * * *\"\n    output: chromecast\n    video: GMqDi0udbbE\n"); err != nil {
+		t.Fatal(err)
+	}
+}

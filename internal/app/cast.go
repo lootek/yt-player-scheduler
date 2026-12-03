@@ -3,10 +3,13 @@ package app
 import (
 	"context"
 	"fmt"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/lootek/yt-rpi-player/internal/cast"
 	"github.com/lootek/yt-rpi-player/internal/config"
+	"github.com/lootek/yt-rpi-player/internal/query"
 	"github.com/lootek/yt-rpi-player/internal/ytdlp"
 )
 
@@ -20,14 +23,25 @@ const (
 	// recastMargin is the time that must remain before the job deadline for the
 	// wait-and-verify step to be worth doing.
 	recastMargin = 70 * time.Second
+	// channelListLimit is how many entries of a channel's streams tab to read:
+	// upcoming streams are listed first, so a live one can sit far down the list.
+	channelListLimit = 40
 )
 
 // pickCastVideo chooses what to cast for a search result list: a live stream
 // first, then an upcoming one starting soon, else the top result.
 func pickCastVideo(results []ytdlp.VideoEntry, now time.Time) ytdlp.VideoEntry {
+	if v, ok := pickLiveOrSoon(results, now); ok {
+		return v
+	}
+	return results[0]
+}
+
+// pickLiveOrSoon returns a live entry, else an upcoming one starting soon.
+func pickLiveOrSoon(results []ytdlp.VideoEntry, now time.Time) (ytdlp.VideoEntry, bool) {
 	for _, v := range results {
 		if v.LiveStatus == "is_live" {
-			return v
+			return v, true
 		}
 	}
 	for _, v := range results {
@@ -35,22 +49,100 @@ func pickCastVideo(results []ytdlp.VideoEntry, now time.Time) ytdlp.VideoEntry {
 			continue
 		}
 		if until := time.Unix(v.ReleaseTimestamp, 0).Sub(now); until <= upcomingWindow {
-			return v
+			return v, true
 		}
 	}
-	return results[0]
+	return ytdlp.VideoEntry{}, false
+}
+
+// filterTitle keeps entries whose title contains substr, case-insensitively.
+func filterTitle(results []ytdlp.VideoEntry, substr string) []ytdlp.VideoEntry {
+	if substr == "" {
+		return results
+	}
+	var out []ytdlp.VideoEntry
+	for _, v := range results {
+		if strings.Contains(strings.ToLower(v.Title), strings.ToLower(substr)) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// videoID extracts the video id from a YouTube URL (watch?v=, youtu.be/,
+// /live/, /shorts/, /embed/); anything else is taken to be an id already.
+func videoID(ref string) string {
+	ref = strings.TrimSpace(ref)
+	u, err := url.Parse(ref)
+	if err != nil || u.Host == "" {
+		return ref
+	}
+	if id := u.Query().Get("v"); id != "" {
+		return id
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if u.Host == "youtu.be" || strings.HasSuffix(u.Host, ".youtu.be") {
+		return parts[0]
+	}
+	if len(parts) >= 2 && (parts[0] == "live" || parts[0] == "shorts" || parts[0] == "embed") {
+		return parts[1]
+	}
+	return ref
+}
+
+// castTarget resolves what a chromecast job should cast: the configured video,
+// else the channel's live stream, else the best keyword-search result.
+func (a *App) castTarget(ctx context.Context, job config.JobConfig, jobName string) (ytdlp.VideoEntry, error) {
+	if job.Video != "" {
+		id := videoID(job.Video)
+		return ytdlp.VideoEntry{ID: id, Title: "configured video " + id}, nil
+	}
+	limit := job.SearchLimit
+	if limit <= 0 {
+		limit = a.cfg.Global.SearchLimit
+	}
+
+	if job.Channel != "" {
+		a.logger.Printf("[job:%s] looking for a live stream on channel %q", jobName, job.Channel)
+		streams, err := a.ytdlp.ChannelStreams(ctx, job.Channel, channelListLimit)
+		if err != nil {
+			a.logger.Printf("[job:%s] channel listing failed: %v", jobName, err)
+		} else if v, ok := pickLiveOrSoon(filterTitle(streams, job.Title), time.Now()); ok {
+			return v, nil
+		} else {
+			a.logger.Printf("[job:%s] nothing live on channel %q", jobName, job.Channel)
+		}
+		if len(job.Keywords) == 0 {
+			return ytdlp.VideoEntry{}, fmt.Errorf("no live stream on channel %q", job.Channel)
+		}
+	}
+
+	queryString := query.Build(job.Keywords, job.DateFormat, job.DateLocale)
+	a.logger.Printf("[job:%s] searching YouTube for %q (limit %d)", jobName, queryString, limit)
+	results, err := a.ytdlp.Search(ctx, queryString, limit)
+	if err != nil {
+		return ytdlp.VideoEntry{}, fmt.Errorf("search: %w", err)
+	}
+	results = filterTitle(results, job.Title)
+	if len(results) == 0 {
+		return ytdlp.VideoEntry{}, fmt.Errorf("no results for query %q", queryString)
+	}
+	return pickCastVideo(results, time.Now()), nil
 }
 
 // runCast plays the job's video on the configured Chromecast instead of MPD.
 // The device streams straight from YouTube, so nothing is downloaded.
-func (a *App) runCast(ctx context.Context, job config.JobConfig, jobName string, results []ytdlp.VideoEntry) error {
+func (a *App) runCast(ctx context.Context, job config.JobConfig, jobName string) error {
 	host := a.cfg.Global.Chromecast.Host
 	name := a.cfg.Global.Chromecast.Name
 	if name == "" {
 		name = host
 	}
 
-	v := pickCastVideo(results, time.Now())
+	v, err := a.castTarget(ctx, job, jobName)
+	if err != nil {
+		return err
+	}
 	a.logger.Printf("[job:%s] casting %q (%s, status %q) to Chromecast %q", jobName, v.Title, v.VideoURL(), v.LiveStatus, name)
 
 	state, err := cast.Play(ctx, host, v.ID)

@@ -78,3 +78,11 @@ jobs:
     # Optional: where the job plays, "mpd" (default) or "chromecast" (needs global.chromecast.host).
     # Chromecast jobs cast today's live/upcoming stream when the search returns one.
     output: mpd
+    # Chromecast-only targeting (all optional; `keywords` is then only the fallback):
+    #   video:   a video id or URL to cast directly, no search.
+    #   channel: @handle, UC... id or URL; the channel's current live stream is cast
+    #            (or one starting within 45 minutes), falling back to `keywords` if any.
+    #   title:   keep only candidates whose title contains this text (case-insensitive).
+    # video: GMqDi0udbbE
+    # channel: "@DominikanieweWrocławiu"
+    # title: Roraty

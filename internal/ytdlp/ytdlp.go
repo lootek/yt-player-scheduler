@@ -372,21 +372,49 @@ func (c Client) Search(ctx context.Context, query string, limit int) ([]VideoEnt
 	if limit <= 0 {
 		limit = config.DefaultSearchLimit
 	}
+	// ytsearchdate was removed by yt-dlp in 2026.02; use plain ytsearch.
+	return c.listFlat(ctx, fmt.Sprintf("ytsearch%d:%s", limit, query), limit)
+}
+
+// ChannelStreams lists the newest entries of a channel's "Live" tab (live,
+// upcoming and past streams). channel is a URL, an @handle or a UC... channel id.
+func (c Client) ChannelStreams(ctx context.Context, channel string, limit int) ([]VideoEntry, error) {
+	if limit <= 0 {
+		limit = config.DefaultSearchLimit
+	}
+	return c.listFlat(ctx, ChannelStreamsURL(channel), limit)
+}
+
+// ChannelStreamsURL turns a channel reference into its /streams tab URL.
+func ChannelStreamsURL(channel string) string {
+	channel = strings.TrimRight(strings.TrimSpace(channel), "/")
+	switch {
+	case strings.HasPrefix(channel, "http://"), strings.HasPrefix(channel, "https://"):
+		channel = strings.TrimSuffix(channel, "/streams")
+		channel = strings.TrimSuffix(channel, "/live")
+	case strings.HasPrefix(channel, "@"):
+		channel = "https://www.youtube.com/" + channel
+	default:
+		channel = "https://www.youtube.com/channel/" + channel
+	}
+	return channel + "/streams"
+}
+
+// listFlat runs yt-dlp --flat-playlist on spec (search spec or playlist URL).
+func (c Client) listFlat(ctx context.Context, spec string, limit int) ([]VideoEntry, error) {
 	cookiePath, cleanup, err := c.prepareCookies()
 	if err != nil {
 		return nil, fmt.Errorf("prepare cookies: %w", err)
 	}
 	defer cleanup()
 
-	// ytsearchdate was removed by yt-dlp in 2026.02; use plain ytsearch.
-	searchSpec := fmt.Sprintf("ytsearch%d:%s", limit, query)
 	args := append(c.baseArgs(),
 		"--flat-playlist",
 		"--dump-json",
 		"--no-warnings",
 		"--ignore-errors",
 		"--limit", fmt.Sprint(limit),
-		searchSpec,
+		spec,
 	)
 	if cookiePath != "" {
 		args = append(args, "--cookies", cookiePath)

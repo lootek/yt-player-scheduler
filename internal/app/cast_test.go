@@ -42,3 +42,33 @@ func TestPickCastVideo(t *testing.T) {
 		})
 	}
 }
+
+func TestVideoID(t *testing.T) {
+	for in, want := range map[string]string{
+		"GMqDi0udbbE": "GMqDi0udbbE",
+		"https://www.youtube.com/live/GMqDi0udbbE?is=4hWUM_dhmBKdS-fb": "GMqDi0udbbE",
+		"https://www.youtube.com/watch?v=GMqDi0udbbE&t=5":              "GMqDi0udbbE",
+		"https://youtu.be/GMqDi0udbbE?si=x":                            "GMqDi0udbbE",
+		"https://www.youtube.com/shorts/GMqDi0udbbE":                   "GMqDi0udbbE",
+	} {
+		if got := videoID(in); got != want {
+			t.Errorf("videoID(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestFilterTitle(t *testing.T) {
+	in := []ytdlp.VideoEntry{{ID: "a", Title: "Msza święta / czwartek"}, {ID: "b", Title: "Roraty / czwartek"}}
+	if got := filterTitle(in, "RORATY"); len(got) != 1 || got[0].ID != "b" {
+		t.Fatalf("got %+v", got)
+	}
+	if got := filterTitle(in, ""); len(got) != 2 {
+		t.Fatalf("empty filter must keep all, got %+v", got)
+	}
+}
+
+func TestPickLiveOrSoonNone(t *testing.T) {
+	if _, ok := pickLiveOrSoon([]ytdlp.VideoEntry{{ID: "x", LiveStatus: "was_live"}}, time.Now()); ok {
+		t.Fatal("a past recording must not count as live")
+	}
+}
