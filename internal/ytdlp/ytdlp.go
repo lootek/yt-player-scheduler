@@ -413,7 +413,7 @@ func (c Client) listFlat(ctx context.Context, spec string, limit int) ([]VideoEn
 		"--dump-json",
 		"--no-warnings",
 		"--ignore-errors",
-		"--limit", fmt.Sprint(limit),
+		"--playlist-end", fmt.Sprint(limit),
 		spec,
 	)
 	if cookiePath != "" {
