@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -94,6 +95,9 @@ type JobConfig struct {
 	Channel string `yaml:"channel"`
 	// Title keeps only candidates whose title contains this text (case-insensitive).
 	Title string `yaml:"title"`
+	// StopAfter quits the YouTube app on the Chromecast this long after the cast
+	// started (e.g. "45m"), for broadcasts that keep running after the event ends.
+	StopAfter string `yaml:"stop_after"`
 }
 
 const (
@@ -175,8 +179,13 @@ func applyDefaults(cfg *Config) {
 
 func validate(cfg Config) error {
 	for _, job := range cfg.Jobs {
-		if job.Output != OutputChromecast && (job.Video != "" || job.Channel != "" || job.Title != "") {
-			return fmt.Errorf("job %q: video, channel and title need output: chromecast", job.Name)
+		if job.Output != OutputChromecast && (job.Video != "" || job.Channel != "" || job.Title != "" || job.StopAfter != "") {
+			return fmt.Errorf("job %q: video, channel, title and stop_after need output: chromecast", job.Name)
+		}
+		if job.StopAfter != "" {
+			if d, err := time.ParseDuration(job.StopAfter); err != nil || d <= 0 {
+				return fmt.Errorf("job %q: invalid stop_after %q (want a positive duration like 45m)", job.Name, job.StopAfter)
+			}
 		}
 		switch job.Output {
 		case OutputMPD:

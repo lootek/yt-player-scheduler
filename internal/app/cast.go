@@ -130,6 +130,29 @@ func (a *App) castTarget(ctx context.Context, job config.JobConfig, jobName stri
 	return pickCastVideo(results, time.Now()), nil
 }
 
+// scheduleStop quits the Chromecast's YouTube app job.StopAfter from now. The
+// timer is independent of the job context; it is lost if the process restarts.
+func (a *App) scheduleStop(job config.JobConfig, jobName, host, name string) {
+	if job.StopAfter == "" {
+		return
+	}
+	d, err := time.ParseDuration(job.StopAfter)
+	if err != nil || d <= 0 {
+		return // rejected by config validation
+	}
+	a.logger.Printf("[job:%s] will stop the cast on Chromecast %q at %s", jobName, name, time.Now().Add(d).Format("15:04:05"))
+	time.AfterFunc(d, func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		res, err := cast.Stop(ctx, host)
+		if err != nil {
+			a.logger.Printf("[job:%s] stop cast on Chromecast %q failed: %v", jobName, name, err)
+			return
+		}
+		a.logger.Printf("[job:%s] stop cast on Chromecast %q: %s", jobName, name, res)
+	})
+}
+
 // runCast plays the job's video on the configured Chromecast instead of MPD.
 // The device streams straight from YouTube, so nothing is downloaded.
 func (a *App) runCast(ctx context.Context, job config.JobConfig, jobName string) error {
@@ -150,6 +173,7 @@ func (a *App) runCast(ctx context.Context, job config.JobConfig, jobName string)
 		return fmt.Errorf("cast: %w", err)
 	}
 	a.logger.Printf("[job:%s] cast started on Chromecast %q, state=%s (continues independently)", jobName, name, state)
+	a.scheduleStop(job, jobName, host, name)
 
 	// An upcoming stream shows a waiting room; make sure it actually started
 	// once the broadcast is due, and cast again if the device did not follow.

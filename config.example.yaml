@@ -86,3 +86,7 @@ jobs:
     # video: GMqDi0udbbE
     # channel: "@DominikanieweWrocławiu"
     # title: Roraty
+    # stop_after: quit the YouTube app on the Chromecast this long after the cast
+    # started, for broadcasts that keep running after the event ends (timer is lost
+    # if the container restarts meanwhile).
+    # stop_after: 45m

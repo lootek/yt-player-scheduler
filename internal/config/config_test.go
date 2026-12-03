@@ -63,3 +63,19 @@ func TestChromecastJobNeedsATarget(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestStopAfterValidation(t *testing.T) {
+	base := "global:\n  chromecast:\n    host: 10.0.0.2\njobs:\n  - name: a\n    cron: \"* * * * *\"\n    output: chromecast\n    video: x\n    stop_after: "
+	if _, err := load(t, base+"45m\n"); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"soon", "-5m", "0s"} {
+		if _, err := load(t, base+bad+"\n"); err == nil || !strings.Contains(err.Error(), "invalid stop_after") {
+			t.Errorf("stop_after %q: want error, got %v", bad, err)
+		}
+	}
+	_, err := load(t, "jobs:\n  - name: a\n    cron: \"* * * * *\"\n    keywords: [x]\n    stop_after: 45m\n")
+	if err == nil || !strings.Contains(err.Error(), "need output: chromecast") {
+		t.Fatalf("mpd job with stop_after: want error, got %v", err)
+	}
+}
